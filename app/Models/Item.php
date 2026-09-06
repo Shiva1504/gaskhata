@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\ItemCategory;
+use App\Models\Concerns\TracksCreator;
+use App\Observers\ItemObserver;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[ObservedBy(ItemObserver::class)]
+class Item extends Model
+{
+    /** @use HasFactory<\Database\Factories\ItemFactory> */
+    use HasFactory, TracksCreator;
+
+    protected $fillable = [
+        'name', 'category', 'unit', 'tracks_full_empty', 'status', 'low_stock_threshold', 'created_by',
+    ];
+
+    protected $casts = [
+        'category' => ItemCategory::class,
+        'tracks_full_empty' => 'boolean',
+        'low_stock_threshold' => 'integer',
+    ];
+
+    public function stocks(): HasMany
+    {
+        return $this->hasMany(ItemStock::class);
+    }
+
+    /**
+     * Stock variants this item keeps balances for.
+     *
+     * @return array<int, \App\Enums\StockVariant>
+     */
+    public function stockVariants(): array
+    {
+        return $this->tracks_full_empty
+            ? [\App\Enums\StockVariant::Full, \App\Enums\StockVariant::Empty]
+            : [\App\Enums\StockVariant::Available];
+    }
+
+    public function hasStockActivity(): bool
+    {
+        return $this->stocks()->where('qty_available', '!=', 0)->exists();
+    }
+}
