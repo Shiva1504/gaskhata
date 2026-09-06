@@ -11,7 +11,6 @@ use DomainException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 class Order extends Model
@@ -36,27 +35,52 @@ class Order extends Model
             $order->status ??= OrderStatus::Pending;
             $order->order_date ??= now()->toDateString();
 
-            if (! $order->cylinder_price_id) {
-                $price = CylinderPrice::current()->first();
+            $order->item_id ??= Item::defaultCylinder()?->id;
+            $item = $order->item_id ? Item::find($order->item_id) : null;
 
-                if (! $price) {
-                    throw new RuntimeException('Cannot create an order: no current cylinder price is set.');
+            if (! $item) {
+                throw new RuntimeException('Cannot create an order: an item must be selected.');
+            }
+
+            if ($item->tracks_full_empty) {
+                // Cylinder items are priced from the cylinder price history.
+                if (! $order->cylinder_price_id) {
+                    $price = CylinderPrice::current()->first();
+
+                    if (! $price) {
+                        throw new RuntimeException('Cannot create an order: no current cylinder price is set.');
+                    }
+
+                    $order->cylinder_price_id = $price->id;
                 }
 
-                $order->cylinder_price_id = $price->id;
-            }
+                if (blank($order->amount) || (float) $order->amount <= 0) {
+                    $unit = CylinderPrice::whereKey($order->cylinder_price_id)->value('price');
+                    $order->amount = bcmul((string) $order->qty, (string) $unit, 2);
+                }
+            } else {
+                // Non-cylinder items are priced from the items master.
+                $order->cylinder_price_id = null;
 
-            if (blank($order->amount) || (float) $order->amount <= 0) {
-                $unit = CylinderPrice::whereKey($order->cylinder_price_id)->value('price');
-                $order->amount = bcmul((string) $order->qty, (string) $unit, 2);
-            }
+                if (blank($order->amount) || (float) $order->amount <= 0) {
+                    if (blank($item->price)) {
+                        throw new RuntimeException(
+                            "Cannot create an order: item '{$item->name}' has no price. Set a price on the item or enter the amount."
+                        );
+                    }
 
-            $order->item_id ??= Item::defaultCylinder()?->id;
+                    $order->amount = bcmul((string) $order->qty, (string) $item->price, 2);
+                }
+            }
         });
 
         static::updating(function (Order $order) {
             if ($order->isDirty('cylinder_price_id')) {
                 throw new DomainException('The cylinder price snapshot on an order cannot be changed.');
+            }
+
+            if ($order->isDirty('item_id')) {
+                throw new DomainException('The item on an order cannot be changed after creation.');
             }
 
             if (! $order->isDirty('status')) {
@@ -93,23 +117,28 @@ class Order extends Model
     }
 
     /**
-     * On delivery: full-cylinder stock out by qty, empty-cylinder stock in by qty
-     * (standard LPG exchange model). Both movements are logged and atomic; if
-     * full stock is insufficient the exception aborts the status change.
+     * On delivery the ordered item's stock goes out by qty:
+     *  - cylinder items: full-cylinder stock
+     *  - other items: available stock
+     * Empty cylinders are NOT collected here — that happens on a deposit refund.
+     * Insufficient stock throws and aborts the status change.
      */
     protected function moveStockForDelivery(): void
     {
-        $item = $this->item ?? Item::defaultCylinder();
+        $item = $this->item;
 
         if (! $item) {
-            throw new RuntimeException('Cannot deliver: no cylinder item is configured for stock movement.');
+            throw new RuntimeException('Cannot deliver: the order has no item.');
         }
 
-        $svc = app(StockService::class);
+        $variant = $item->tracks_full_empty ? StockVariant::Full : StockVariant::Available;
 
-        DB::transaction(function () use ($svc, $item) {
-            $svc->record($item, StockMovementType::OrderOut, StockVariant::Full, -$this->qty, $this);
-            $svc->record($item, StockMovementType::ReturnIn, StockVariant::Empty, $this->qty, $this);
-        });
+        app(StockService::class)->record(
+            $item,
+            StockMovementType::OrderOut,
+            $variant,
+            -$this->qty,
+            $this,
+        );
     }
 }

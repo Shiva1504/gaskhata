@@ -83,7 +83,7 @@ it('requires an explicit variant for a full/empty item', function () {
     expect(fn () => $this->stock->stockIn($item, null, 5))->toThrow(InvalidArgumentException::class);
 });
 
-it('creates exactly two logged movements when an order is delivered (exchange model)', function () {
+it('creates one logged full-out movement when a cylinder order is delivered (no empty collection)', function () {
     app(PriceService::class)->setPrice(1000, $this->admin);
     $item = Item::factory()->cylinder()->create();
     $this->stock->stockIn($item, StockVariant::Full, 10);
@@ -98,14 +98,14 @@ it('creates exactly two logged movements when an order is delivered (exchange mo
     $order->update(['status' => OrderStatus::Delivered]);
 
     expect(balance($item, 'full'))->toBe(7);
-    expect(balance($item, 'empty'))->toBe(3);
+    expect(balance($item, 'empty'))->toBe(0);
 
     $orderMovements = StockMovement::where('reference_type', 'order')
         ->where('reference_id', $order->id)->get();
 
-    expect($orderMovements)->toHaveCount(2);
-    expect($orderMovements->firstWhere('type', StockMovementType::OrderOut)->qty)->toBe(-3);
-    expect($orderMovements->firstWhere('type', StockMovementType::ReturnIn)->qty)->toBe(3);
+    expect($orderMovements)->toHaveCount(1);
+    expect($orderMovements->first()->type)->toBe(StockMovementType::OrderOut);
+    expect($orderMovements->first()->qty)->toBe(-3);
 });
 
 it('does not move stock twice when a delivered order is saved again', function () {
@@ -122,7 +122,7 @@ it('does not move stock twice when a delivered order is saved again', function (
     $order->update(['status' => OrderStatus::Delivered]);
     $order->update(['qty' => 2]); // touch again, status unchanged
 
-    expect(StockMovement::where('reference_id', $order->id)->count())->toBe(2);
+    expect(StockMovement::where('reference_id', $order->id)->count())->toBe(1);
     expect(balance($item, 'full'))->toBe(8);
 });
 
@@ -144,6 +144,36 @@ it('aborts delivery when full stock is insufficient', function () {
     expect(balance($item, 'full'))->toBe(2);
     expect(balance($item, 'empty'))->toBe(0);
     expect(StockMovement::where('reference_id', $order->id)->count())->toBe(0);
+});
+
+it('collects empty cylinders into stock on a deposit refund', function () {
+    app(\App\Services\DepositRateService::class)->setRate(1500, $this->admin);
+    $item = Item::factory()->cylinder()->create();
+
+    \App\Models\Deposit::create([
+        'user_id' => Customer::factory()->create()->id,
+        'item_id' => $item->id,
+        'no_of_cylinders' => 4,
+        'type' => \App\Enums\DepositType::Refund,
+    ]);
+
+    expect(balance($item, 'empty'))->toBe(4);
+
+    $m = StockMovement::where('reference_type', 'deposit')->first();
+    expect($m->type)->toBe(StockMovementType::ReturnIn);
+    expect($m->qty)->toBe(4);
+});
+
+it('moves no stock on a plain deposit transaction', function () {
+    app(\App\Services\DepositRateService::class)->setRate(1500, $this->admin);
+    cylinderItem();
+
+    \App\Models\Deposit::create([
+        'user_id' => Customer::factory()->create()->id,
+        'no_of_cylinders' => 3,
+    ]);
+
+    expect(StockMovement::count())->toBe(0);
 });
 
 it('requires manage_stock to access the stock resources', function () {

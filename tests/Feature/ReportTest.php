@@ -26,11 +26,12 @@ beforeEach(function () {
     $this->actingAs($this->admin);
     app(PriceService::class)->setPrice(1000, $this->admin);
     app(DepositRateService::class)->setRate(1500, $this->admin);
+    $this->cylinder = cylinderItem();
 });
 
 it('maps order rows with the expected columns and values', function () {
     $customer = Customer::factory()->create(['name' => 'Meena']);
-    Order::create(['user_id' => $customer->id, 'qty' => 3, 'order_date' => today()]);
+    Order::create(['user_id' => $customer->id, 'item_id' => $this->cylinder->id, 'qty' => 3, 'order_date' => today()]);
 
     $rows = (new OrderReport)->rows();
 
@@ -46,8 +47,8 @@ it('maps order rows with the expected columns and values', function () {
 
 it('scopes the order report to the date range', function () {
     $c = Customer::factory()->create();
-    Order::create(['user_id' => $c->id, 'qty' => 1, 'order_date' => '2026-01-10']);
-    Order::create(['user_id' => $c->id, 'qty' => 1, 'order_date' => '2026-02-20']);
+    Order::create(['user_id' => $c->id, 'item_id' => $this->cylinder->id, 'qty' => 1, 'order_date' => '2026-01-10']);
+    Order::create(['user_id' => $c->id, 'item_id' => $this->cylinder->id, 'qty' => 1, 'order_date' => '2026-02-20']);
 
     $rows = (new OrderReport('2026-02-01', '2026-02-28'))->rows();
 
@@ -58,7 +59,7 @@ it('scopes the order report to the date range', function () {
 it('filters the deposit report by type', function () {
     $c = Customer::factory()->create();
     Deposit::create(['user_id' => $c->id, 'no_of_cylinders' => 2]);
-    Deposit::create(['user_id' => $c->id, 'no_of_cylinders' => 1, 'type' => DepositType::Refund]);
+    Deposit::create(['user_id' => $c->id, 'item_id' => $this->cylinder->id, 'no_of_cylinders' => 1, 'type' => DepositType::Refund]);
 
     expect((new DepositReport(type: 'refund'))->rows())->toHaveCount(1);
     expect((new DepositReport)->rows())->toHaveCount(2);
@@ -98,7 +99,7 @@ it('flags low stock in the item-stock report', function () {
 
 it('streams a CSV with a heading row', function () {
     Customer::factory()->create();
-    Order::create(['user_id' => Customer::first()->id, 'qty' => 2, 'order_date' => today()]);
+    Order::create(['user_id' => Customer::first()->id, 'item_id' => $this->cylinder->id, 'qty' => 2, 'order_date' => today()]);
 
     $response = ReportDownloader::csv(new OrderReport);
     expect($response->headers->get('content-type'))->toContain('text/csv');

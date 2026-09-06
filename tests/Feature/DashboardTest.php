@@ -20,20 +20,21 @@ beforeEach(function () {
     $this->actingAs($this->admin);
     app(PriceService::class)->setPrice(1000, $this->admin);
     app(DepositRateService::class)->setRate(1500, $this->admin);
+    $this->cylinder = cylinderItem();
 });
 
 it('counts only orders dated today', function () {
     $c = Customer::factory()->create();
-    Order::create(['user_id' => $c->id, 'qty' => 1, 'order_date' => today()]);
-    Order::create(['user_id' => $c->id, 'qty' => 1, 'order_date' => today()->subDay()]);
+    Order::create(['user_id' => $c->id, 'item_id' => $this->cylinder->id, 'qty' => 1, 'order_date' => today()]);
+    Order::create(['user_id' => $c->id, 'item_id' => $this->cylinder->id, 'qty' => 1, 'order_date' => today()->subDay()]);
 
     expect(DashboardMetrics::ordersToday())->toBe(1);
 });
 
 it('sums today\'s revenue excluding cancelled orders', function () {
     $c = Customer::factory()->create();
-    Order::create(['user_id' => $c->id, 'qty' => 2, 'order_date' => today()]);          // 2000
-    $cancelled = Order::create(['user_id' => $c->id, 'qty' => 5, 'order_date' => today()]);
+    Order::create(['user_id' => $c->id, 'item_id' => $this->cylinder->id, 'qty' => 2, 'order_date' => today()]);  // 2000
+    $cancelled = Order::create(['user_id' => $c->id, 'item_id' => $this->cylinder->id, 'qty' => 5, 'order_date' => today()]);
     $cancelled->update(['status' => OrderStatus::Cancelled]);
 
     expect((float) DashboardMetrics::revenueToday())->toBe(2000.0);
@@ -42,7 +43,7 @@ it('sums today\'s revenue excluding cancelled orders', function () {
 it('reports deposits held net of refunds', function () {
     $c = Customer::factory()->create();
     Deposit::create(['user_id' => $c->id, 'no_of_cylinders' => 4]);                       // +6000
-    Deposit::create(['user_id' => $c->id, 'no_of_cylinders' => 1, 'type' => 'refund']);   // -1500
+    Deposit::create(['user_id' => $c->id, 'item_id' => $this->cylinder->id, 'no_of_cylinders' => 1, 'type' => 'refund']); // -1500
 
     expect(DashboardMetrics::depositsHeld())->toBe('4500.00');
 });

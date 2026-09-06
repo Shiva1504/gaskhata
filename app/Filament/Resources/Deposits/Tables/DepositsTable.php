@@ -21,6 +21,7 @@ class DepositsTable
                 TextColumn::make('type')->badge()
                     ->color(fn (DepositType $state) => $state === DepositType::Deposit ? 'success' : 'warning'),
                 TextColumn::make('no_of_cylinders')->label('Cylinders'),
+                TextColumn::make('item.name')->label('Cyl. item')->placeholder('—')->toggleable(),
                 TextColumn::make('amount')->money('INR')->sortable(),
                 TextColumn::make('depositRate.amount')->label('Rate')->money('INR'),
                 TextColumn::make('creator.name')->label('Recorded by')->toggleable(),

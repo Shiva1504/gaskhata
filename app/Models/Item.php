@@ -17,11 +17,12 @@ class Item extends Model
     use HasFactory, TracksCreator;
 
     protected $fillable = [
-        'name', 'category', 'unit', 'tracks_full_empty', 'status', 'low_stock_threshold', 'created_by',
+        'name', 'category', 'unit', 'price', 'tracks_full_empty', 'status', 'low_stock_threshold', 'created_by',
     ];
 
     protected $casts = [
         'category' => ItemCategory::class,
+        'price' => 'decimal:2',
         'tracks_full_empty' => 'boolean',
         'low_stock_threshold' => 'integer',
     ];

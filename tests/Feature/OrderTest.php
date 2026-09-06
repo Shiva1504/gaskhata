@@ -1,12 +1,16 @@
 <?php
 
 use App\Enums\OrderStatus;
+use App\Enums\StockMovementType;
+use App\Enums\StockVariant;
 use App\Filament\Resources\Orders\OrderResource;
 use App\Filament\Resources\Orders\Pages\CreateOrder;
 use App\Models\Customer;
+use App\Models\Item;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\PriceService;
+use App\Services\StockService;
 use Database\Seeders\RolePermissionSeeder;
 use Livewire\Livewire;
 
@@ -14,14 +18,15 @@ beforeEach(function () {
     $this->seed(RolePermissionSeeder::class);
     $this->admin = User::factory()->create()->assignRole('Admin');
     $this->actingAs($this->admin);
+    $this->cylinder = cylinderItem();
 });
 
-it('auto-calculates amount as qty x current price and snapshots the price', function () {
+it('auto-calculates a cylinder order amount from the current cylinder price and snapshots it', function () {
     $price = app(PriceService::class)->setPrice(1000, $this->admin);
-    $customer = Customer::factory()->create();
 
     $order = Order::create([
-        'user_id' => $customer->id,
+        'user_id' => Customer::factory()->create()->id,
+        'item_id' => $this->cylinder->id,
         'qty' => 3,
         'order_date' => now()->toDateString(),
     ]);
@@ -30,12 +35,38 @@ it('auto-calculates amount as qty x current price and snapshots the price', func
     expect($order->cylinder_price_id)->toBe($price->id);
 });
 
-it('honours a manual amount override', function () {
+it('prices a non-cylinder order from the item master price, no cylinder price snapshot', function () {
     app(PriceService::class)->setPrice(1000, $this->admin);
-    $customer = Customer::factory()->create();
+    $regulator = Item::factory()->create(['name' => 'Regulator', 'price' => 250]);
 
     $order = Order::create([
-        'user_id' => $customer->id,
+        'user_id' => Customer::factory()->create()->id,
+        'item_id' => $regulator->id,
+        'qty' => 2,
+        'order_date' => now()->toDateString(),
+    ]);
+
+    expect($order->amount)->toBe('500.00');
+    expect($order->cylinder_price_id)->toBeNull();
+});
+
+it('blocks a non-cylinder order with no item price and no manual amount', function () {
+    $wire = Item::factory()->create(['name' => 'Wire', 'price' => null]);
+
+    expect(fn () => Order::create([
+        'user_id' => Customer::factory()->create()->id,
+        'item_id' => $wire->id,
+        'qty' => 1,
+        'order_date' => now()->toDateString(),
+    ]))->toThrow(RuntimeException::class);
+});
+
+it('honours a manual amount override', function () {
+    app(PriceService::class)->setPrice(1000, $this->admin);
+
+    $order = Order::create([
+        'user_id' => Customer::factory()->create()->id,
+        'item_id' => $this->cylinder->id,
         'qty' => 3,
         'amount' => 2500,
         'order_date' => now()->toDateString(),
@@ -48,6 +79,7 @@ it('keeps the price snapshot fixed after a later price change', function () {
     app(PriceService::class)->setPrice(1000, $this->admin);
     $order = Order::create([
         'user_id' => Customer::factory()->create()->id,
+        'item_id' => $this->cylinder->id,
         'qty' => 2,
         'order_date' => now()->toDateString(),
     ]);
@@ -59,7 +91,18 @@ it('keeps the price snapshot fixed after a later price change', function () {
     expect($order->cylinderPrice->price)->toBe('1000.00');
 });
 
-it('blocks order creation when no current price exists', function () {
+it('blocks a cylinder order when no current price exists', function () {
+    expect(fn () => Order::create([
+        'user_id' => Customer::factory()->create()->id,
+        'item_id' => $this->cylinder->id,
+        'qty' => 1,
+        'order_date' => now()->toDateString(),
+    ]))->toThrow(RuntimeException::class);
+});
+
+it('blocks an order with no item selected', function () {
+    Item::query()->delete();
+
     expect(fn () => Order::create([
         'user_id' => Customer::factory()->create()->id,
         'qty' => 1,
@@ -71,6 +114,7 @@ it('records who booked the order', function () {
     app(PriceService::class)->setPrice(1000, $this->admin);
     $order = Order::create([
         'user_id' => Customer::factory()->create()->id,
+        'item_id' => $this->cylinder->id,
         'qty' => 1,
         'order_date' => now()->toDateString(),
     ]);
@@ -80,11 +124,10 @@ it('records who booked the order', function () {
 
 it('allows pending -> delivered and pending -> cancelled', function () {
     app(PriceService::class)->setPrice(1000, $this->admin);
-    $item = \App\Models\Item::factory()->cylinder()->create();
-    app(\App\Services\StockService::class)->stockIn($item, \App\Enums\StockVariant::Full, 50);
+    app(StockService::class)->stockIn($this->cylinder, StockVariant::Full, 50);
 
-    $o1 = Order::factory()->create(['item_id' => $item->id]);
-    $o2 = Order::factory()->create(['item_id' => $item->id]);
+    $o1 = Order::factory()->forItem($this->cylinder)->create();
+    $o2 = Order::factory()->forItem($this->cylinder)->create();
 
     $o1->update(['status' => OrderStatus::Delivered]);
     $o2->update(['status' => OrderStatus::Cancelled]);
@@ -93,22 +136,44 @@ it('allows pending -> delivered and pending -> cancelled', function () {
     expect($o2->fresh()->status)->toBe(OrderStatus::Cancelled);
 });
 
+it('moves only full-cylinder stock out on delivery (no empty collection here)', function () {
+    app(PriceService::class)->setPrice(1000, $this->admin);
+    app(StockService::class)->stockIn($this->cylinder, StockVariant::Full, 10);
+
+    $order = Order::factory()->forItem($this->cylinder)->create(['qty' => 3]);
+    $order->update(['status' => OrderStatus::Delivered]);
+
+    $moves = $order->fresh()->item->movements()->where('reference_id', $order->id)->get();
+    expect($moves)->toHaveCount(1);
+    expect($moves->first()->type)->toBe(StockMovementType::OrderOut);
+    expect((int) $this->cylinder->stocks()->where('status_variant', 'full')->value('qty_available'))->toBe(7);
+    expect((int) $this->cylinder->stocks()->where('status_variant', 'empty')->value('qty_available'))->toBe(0);
+});
+
+it('moves available stock out on delivery of a non-cylinder order', function () {
+    $regulator = Item::factory()->create(['price' => 300]);
+    app(StockService::class)->stockIn($regulator, StockVariant::Available, 8);
+
+    $order = Order::factory()->forItem($regulator)->create(['qty' => 2]);
+    $order->update(['status' => OrderStatus::Delivered]);
+
+    expect((int) $regulator->stocks()->where('status_variant', 'available')->value('qty_available'))->toBe(6);
+});
+
 it('blocks any transition out of a terminal status', function () {
     app(PriceService::class)->setPrice(1000, $this->admin);
-    $order = Order::factory()->create(['status' => OrderStatus::Delivered]);
+    $order = Order::factory()->forItem($this->cylinder)->create(['status' => OrderStatus::Delivered]);
 
     expect(fn () => $order->update(['status' => OrderStatus::Pending]))
         ->toThrow(DomainException::class);
 });
 
-it('blocks changing the price snapshot on an existing order', function () {
-    $first = app(PriceService::class)->setPrice(1000, $this->admin);
-    $order = Order::factory()->create();
-    $other = app(PriceService::class)->setPrice(1200, $this->admin);
+it('blocks changing the item on an existing order', function () {
+    app(PriceService::class)->setPrice(1000, $this->admin);
+    $other = Item::factory()->create(['price' => 100]);
+    $order = Order::factory()->forItem($this->cylinder)->create();
 
-    expect($order->cylinder_price_id)->toBe($first->id);
-    expect(fn () => $order->update(['cylinder_price_id' => $other->id]))
-        ->toThrow(DomainException::class);
+    expect(fn () => $order->update(['item_id' => $other->id]))->toThrow(DomainException::class);
 });
 
 it('requires manage_orders to access the resource', function () {
@@ -125,6 +190,7 @@ it('creates an order through the panel with auto amount', function () {
     Livewire::test(CreateOrder::class)
         ->fillForm([
             'user_id' => $customer->id,
+            'item_id' => $this->cylinder->id,
             'qty' => 4,
             'order_date' => now()->toDateString(),
             'status' => 'pending',

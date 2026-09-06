@@ -3,7 +3,10 @@
 namespace App\Models;
 
 use App\Enums\DepositType;
+use App\Enums\StockMovementType;
+use App\Enums\StockVariant;
 use App\Models\Concerns\TracksCreator;
+use App\Services\StockService;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -17,7 +20,7 @@ class Deposit extends Model
     use HasFactory, TracksCreator;
 
     protected $fillable = [
-        'user_id', 'no_of_cylinders', 'amount', 'deposit_rate_id', 'type', 'created_by',
+        'user_id', 'item_id', 'no_of_cylinders', 'amount', 'deposit_rate_id', 'type', 'created_by',
     ];
 
     protected $casts = [
@@ -45,11 +48,38 @@ class Deposit extends Model
                 $unit = DepositRate::whereKey($deposit->deposit_rate_id)->value('amount');
                 $deposit->amount = bcmul((string) $deposit->no_of_cylinders, (string) $unit, 2);
             }
+
+            // A refund collects the customer's empty cylinders back.
+            if ($deposit->type === DepositType::Refund) {
+                $deposit->item_id ??= Item::defaultCylinder()?->id;
+
+                if (! $deposit->item_id) {
+                    throw new RuntimeException('Cannot record a refund: no cylinder item is configured.');
+                }
+            }
+        });
+
+        static::created(function (Deposit $deposit) {
+            if ($deposit->type === DepositType::Refund) {
+                app(StockService::class)->record(
+                    $deposit->item,
+                    StockMovementType::ReturnIn,
+                    StockVariant::Empty,
+                    $deposit->no_of_cylinders,
+                    $deposit,
+                );
+            }
         });
 
         static::updating(function (Deposit $deposit) {
             if ($deposit->isDirty('deposit_rate_id')) {
                 throw new DomainException('The deposit rate snapshot on a transaction cannot be changed.');
+            }
+
+            foreach (['type', 'no_of_cylinders', 'item_id'] as $locked) {
+                if ($deposit->isDirty($locked)) {
+                    throw new DomainException("A deposit transaction's {$locked} cannot be changed after it is recorded.");
+                }
             }
         });
     }
@@ -57,6 +87,11 @@ class Deposit extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class, 'user_id');
+    }
+
+    public function item(): BelongsTo
+    {
+        return $this->belongsTo(Item::class);
     }
 
     public function depositRate(): BelongsTo

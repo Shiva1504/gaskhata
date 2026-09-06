@@ -4,7 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\OrderStatus;
 use App\Models\Customer;
-use App\Models\CylinderPrice;
+use App\Models\Item;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -14,14 +14,12 @@ class OrderFactory extends Factory
 {
     public function definition(): array
     {
-        $qty = fake()->numberBetween(1, 5);
-
         return [
             'user_id' => Customer::factory(),
-            'qty' => $qty,
+            'item_id' => fn () => Item::defaultCylinder()?->id ?? Item::factory()->cylinder()->create()->id,
+            'qty' => fake()->numberBetween(1, 5),
             'amount' => null,
-            'cylinder_price_id' => fn () => CylinderPrice::current()->value('id')
-                ?? CylinderPrice::factory()->create()->id,
+            'cylinder_price_id' => null,
             'order_date' => now()->toDateString(),
             'status' => OrderStatus::Pending->value,
         ];
@@ -30,5 +28,10 @@ class OrderFactory extends Factory
     public function delivered(): static
     {
         return $this->state(fn () => ['status' => OrderStatus::Delivered->value]);
+    }
+
+    public function forItem(Item $item): static
+    {
+        return $this->state(fn () => ['item_id' => $item->id]);
     }
 }

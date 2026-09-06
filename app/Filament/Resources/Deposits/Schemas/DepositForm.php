@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Deposits\Schemas;
 
 use App\Enums\DepositType;
 use App\Models\DepositRate;
+use App\Models\Item;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -25,14 +26,26 @@ class DepositForm
                 Select::make('type')
                     ->options(DepositType::options())
                     ->default(DepositType::Deposit->value)
-                    ->required(),
+                    ->required()
+                    ->live()
+                    ->disabledOn('edit'),
 
                 TextInput::make('no_of_cylinders')
                     ->label('Number of cylinders')
                     ->integer()
                     ->minValue(1)
                     ->required()
+                    ->disabledOn('edit')
                     ->live(onBlur: true),
+
+                Select::make('item_id')
+                    ->label('Cylinder item (empties returned)')
+                    ->options(Item::where('tracks_full_empty', true)->where('status', 'active')
+                        ->orderBy('name')->pluck('name', 'id'))
+                    ->default(fn () => Item::defaultCylinder()?->id)
+                    ->required()
+                    ->disabledOn('edit')
+                    ->visible(fn (callable $get) => $get('type') === DepositType::Refund->value),
 
                 Placeholder::make('current_rate')
                     ->label('Current deposit rate')

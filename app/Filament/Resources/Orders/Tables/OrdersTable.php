@@ -20,6 +20,7 @@ class OrdersTable
             ->columns([
                 TextColumn::make('id')->label('#')->sortable(),
                 TextColumn::make('customer.name')->searchable()->sortable(),
+                TextColumn::make('item.name')->label('Item')->sortable(),
                 TextColumn::make('qty')->label('Qty'),
                 TextColumn::make('amount')->money('INR')->sortable(),
                 TextColumn::make('cylinderPrice.price')->label('Unit price')->money('INR'),

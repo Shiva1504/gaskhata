@@ -16,6 +16,7 @@ class ItemFactory extends Factory
             'name' => fake()->unique()->words(2, true),
             'category' => ItemCategory::Accessory->value,
             'unit' => 'piece',
+            'price' => fake()->randomFloat(2, 100, 800),
             'tracks_full_empty' => false,
             'status' => 'active',
         ];
@@ -26,6 +27,7 @@ class ItemFactory extends Factory
         return $this->state(fn () => [
             'name' => '14.2kg Cylinder',
             'category' => ItemCategory::Cylinder->value,
+            'price' => null,
             'tracks_full_empty' => true,
         ]);
     }

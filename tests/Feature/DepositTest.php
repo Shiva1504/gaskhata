@@ -73,6 +73,7 @@ it('blocks changing the rate snapshot on an existing transaction', function () {
 
 it('computes deposits held as deposits minus refunds', function () {
     $this->rateService->setRate(1000, $this->admin);
+    cylinderItem();
     $customer = Customer::factory()->create();
 
     Deposit::create(['user_id' => $customer->id, 'no_of_cylinders' => 5]);           // +5000
@@ -100,6 +101,7 @@ it('requires manage_deposits to access the resource', function () {
 
 it('records a refund through the panel', function () {
     $this->rateService->setRate(1200, $this->admin);
+    $item = cylinderItem();
     $customer = Customer::factory()->create();
 
     Livewire::actingAs($this->admin);
@@ -108,6 +110,7 @@ it('records a refund through the panel', function () {
             'user_id' => $customer->id,
             'type' => 'refund',
             'no_of_cylinders' => 3,
+            'item_id' => $item->id,
         ])
         ->call('create')
         ->assertHasNoFormErrors();
