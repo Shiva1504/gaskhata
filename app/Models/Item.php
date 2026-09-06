@@ -45,6 +45,22 @@ class Item extends Model
 
     public function hasStockActivity(): bool
     {
-        return $this->stocks()->where('qty_available', '!=', 0)->exists();
+        return $this->stocks()->where('qty_available', '!=', 0)->exists()
+            || $this->movements()->exists();
+    }
+
+    public function movements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class);
+    }
+
+    /** The cylinder item used for automatic order-delivery stock movements. */
+    public static function defaultCylinder(): ?self
+    {
+        return static::query()
+            ->where('category', \App\Enums\ItemCategory::Cylinder->value)
+            ->where('status', 'active')
+            ->orderBy('id')
+            ->first();
     }
 }

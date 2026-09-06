@@ -80,8 +80,11 @@ it('records who booked the order', function () {
 
 it('allows pending -> delivered and pending -> cancelled', function () {
     app(PriceService::class)->setPrice(1000, $this->admin);
-    $o1 = Order::factory()->create();
-    $o2 = Order::factory()->create();
+    $item = \App\Models\Item::factory()->cylinder()->create();
+    app(\App\Services\StockService::class)->stockIn($item, \App\Enums\StockVariant::Full, 50);
+
+    $o1 = Order::factory()->create(['item_id' => $item->id]);
+    $o2 = Order::factory()->create(['item_id' => $item->id]);
 
     $o1->update(['status' => OrderStatus::Delivered]);
     $o2->update(['status' => OrderStatus::Cancelled]);
