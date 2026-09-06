@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\DepositType;
+use App\Enums\OrderExchangeType;
 use App\Enums\OrderStatus;
 use App\Enums\StockMovementType;
 use App\Enums\StockVariant;
@@ -19,11 +21,13 @@ class Order extends Model
     use HasFactory, TracksCreator;
 
     protected $fillable = [
-        'user_id', 'item_id', 'qty', 'amount', 'cylinder_price_id', 'order_date', 'status', 'created_by',
+        'user_id', 'item_id', 'qty', 'exchange_type', 'amount', 'cylinder_price_id',
+        'order_date', 'status', 'created_by',
     ];
 
     protected $casts = [
         'qty' => 'integer',
+        'exchange_type' => OrderExchangeType::class,
         'amount' => 'decimal:2',
         'order_date' => 'date',
         'status' => OrderStatus::class,
@@ -43,7 +47,6 @@ class Order extends Model
             }
 
             if ($item->tracks_full_empty) {
-                // Cylinder items are priced from the cylinder price history.
                 if (! $order->cylinder_price_id) {
                     $price = CylinderPrice::current()->first();
 
@@ -59,7 +62,7 @@ class Order extends Model
                     $order->amount = bcmul((string) $order->qty, (string) $unit, 2);
                 }
             } else {
-                // Non-cylinder items are priced from the items master.
+                $order->exchange_type = null;
                 $order->cylinder_price_id = null;
 
                 if (blank($order->amount) || (float) $order->amount <= 0) {
@@ -83,6 +86,10 @@ class Order extends Model
                 throw new DomainException('The item on an order cannot be changed after creation.');
             }
 
+            if ($order->isDirty('exchange_type')) {
+                throw new DomainException('The exchange type on an order cannot be changed after creation.');
+            }
+
             if (! $order->isDirty('status')) {
                 return;
             }
@@ -96,7 +103,7 @@ class Order extends Model
             }
 
             if ($order->status === OrderStatus::Delivered) {
-                $order->moveStockForDelivery();
+                $order->fulfilDelivery();
             }
         });
     }
@@ -117,13 +124,14 @@ class Order extends Model
     }
 
     /**
-     * On delivery the ordered item's stock goes out by qty:
-     *  - cylinder items: full-cylinder stock
-     *  - other items: available stock
-     * Empty cylinders are NOT collected here — that happens on a deposit refund.
-     * Insufficient stock throws and aborts the status change.
+     * On delivery:
+     *  - the ordered item's stock goes out by qty (full for cylinders, available otherwise)
+     *  - cylinder order + "empty received": empty-cylinder stock goes up by qty
+     *  - cylinder order + "new connection": a deposit is recorded for the customer
+     * All in one transaction; any failure (short stock, no deposit rate) aborts the
+     * status change.
      */
-    protected function moveStockForDelivery(): void
+    protected function fulfilDelivery(): void
     {
         $item = $this->item;
 
@@ -131,14 +139,34 @@ class Order extends Model
             throw new RuntimeException('Cannot deliver: the order has no item.');
         }
 
-        $variant = $item->tracks_full_empty ? StockVariant::Full : StockVariant::Available;
+        $svc = app(StockService::class);
 
-        app(StockService::class)->record(
-            $item,
-            StockMovementType::OrderOut,
-            $variant,
-            -$this->qty,
-            $this,
-        );
+        \Illuminate\Support\Facades\DB::transaction(function () use ($svc, $item) {
+            $outVariant = $item->tracks_full_empty ? StockVariant::Full : StockVariant::Available;
+            $svc->record($item, StockMovementType::OrderOut, $outVariant, -$this->qty, $this);
+
+            if (! $item->tracks_full_empty) {
+                return;
+            }
+
+            if (! $this->exchange_type) {
+                throw new RuntimeException(
+                    'Cannot deliver a cylinder order without an exchange type ("Empty received" or "New connection").'
+                );
+            }
+
+            if ($this->exchange_type === OrderExchangeType::EmptyReceived) {
+                $svc->record($item, StockMovementType::ReturnIn, StockVariant::Empty, $this->qty, $this);
+            }
+
+            if ($this->exchange_type === OrderExchangeType::NewConnection) {
+                Deposit::create([
+                    'user_id' => $this->user_id,
+                    'item_id' => $item->id,
+                    'no_of_cylinders' => $this->qty,
+                    'type' => DepositType::Deposit,
+                ]);
+            }
+        });
     }
 }

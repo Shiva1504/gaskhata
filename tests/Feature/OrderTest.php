@@ -136,18 +136,69 @@ it('allows pending -> delivered and pending -> cancelled', function () {
     expect($o2->fresh()->status)->toBe(OrderStatus::Cancelled);
 });
 
-it('moves only full-cylinder stock out on delivery (no empty collection here)', function () {
+it('on an "empty received" cylinder delivery: full out and empty in by qty', function () {
     app(PriceService::class)->setPrice(1000, $this->admin);
     app(StockService::class)->stockIn($this->cylinder, StockVariant::Full, 10);
 
-    $order = Order::factory()->forItem($this->cylinder)->create(['qty' => 3]);
+    $order = Order::factory()->forItem($this->cylinder)->create([
+        'qty' => 3,
+        'exchange_type' => \App\Enums\OrderExchangeType::EmptyReceived,
+    ]);
     $order->update(['status' => OrderStatus::Delivered]);
 
-    $moves = $order->fresh()->item->movements()->where('reference_id', $order->id)->get();
-    expect($moves)->toHaveCount(1);
-    expect($moves->first()->type)->toBe(StockMovementType::OrderOut);
     expect((int) $this->cylinder->stocks()->where('status_variant', 'full')->value('qty_available'))->toBe(7);
+    expect((int) $this->cylinder->stocks()->where('status_variant', 'empty')->value('qty_available'))->toBe(3);
+    expect(\App\Models\Deposit::count())->toBe(0);
+});
+
+it('on a "new connection" cylinder delivery: full out and a deposit auto-recorded', function () {
+    app(PriceService::class)->setPrice(1000, $this->admin);
+    app(\App\Services\DepositRateService::class)->setRate(1500, $this->admin);
+    app(StockService::class)->stockIn($this->cylinder, StockVariant::Full, 10);
+
+    $customer = Customer::factory()->create();
+    $order = Order::factory()->forItem($this->cylinder)->newConnection()->create([
+        'user_id' => $customer->id,
+        'qty' => 2,
+    ]);
+    $order->update(['status' => OrderStatus::Delivered]);
+
+    expect((int) $this->cylinder->stocks()->where('status_variant', 'full')->value('qty_available'))->toBe(8);
     expect((int) $this->cylinder->stocks()->where('status_variant', 'empty')->value('qty_available'))->toBe(0);
+
+    $deposit = \App\Models\Deposit::where('user_id', $customer->id)->sole();
+    expect($deposit->type)->toBe(\App\Enums\DepositType::Deposit);
+    expect($deposit->no_of_cylinders)->toBe(2);
+    expect($deposit->amount)->toBe('3000.00');
+    expect($deposit->item_id)->toBe($this->cylinder->id);
+});
+
+it('aborts a new-connection delivery when no deposit rate is set', function () {
+    app(PriceService::class)->setPrice(1000, $this->admin);
+    app(StockService::class)->stockIn($this->cylinder, StockVariant::Full, 10);
+
+    $order = Order::factory()->forItem($this->cylinder)->newConnection()->create(['qty' => 2]);
+
+    expect(fn () => $order->update(['status' => OrderStatus::Delivered]))->toThrow(RuntimeException::class);
+    expect($order->fresh()->status)->toBe(OrderStatus::Pending);
+    expect((int) $this->cylinder->stocks()->where('status_variant', 'full')->value('qty_available'))->toBe(10);
+});
+
+it('blocks delivery of a cylinder order with no exchange type chosen', function () {
+    app(PriceService::class)->setPrice(1000, $this->admin);
+    app(StockService::class)->stockIn($this->cylinder, StockVariant::Full, 10);
+
+    $order = Order::factory()->forItem($this->cylinder)->create(['exchange_type' => null]);
+
+    expect(fn () => $order->update(['status' => OrderStatus::Delivered]))->toThrow(RuntimeException::class);
+});
+
+it('blocks changing the exchange type after creation', function () {
+    app(PriceService::class)->setPrice(1000, $this->admin);
+    $order = Order::factory()->forItem($this->cylinder)->create();
+
+    expect(fn () => $order->update(['exchange_type' => \App\Enums\OrderExchangeType::NewConnection]))
+        ->toThrow(DomainException::class);
 });
 
 it('moves available stock out on delivery of a non-cylinder order', function () {
@@ -192,6 +243,7 @@ it('creates an order through the panel with auto amount', function () {
             'user_id' => $customer->id,
             'item_id' => $this->cylinder->id,
             'qty' => 4,
+            'exchange_type' => 'empty_received',
             'order_date' => now()->toDateString(),
             'status' => 'pending',
         ])

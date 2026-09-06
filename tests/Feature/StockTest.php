@@ -83,7 +83,7 @@ it('requires an explicit variant for a full/empty item', function () {
     expect(fn () => $this->stock->stockIn($item, null, 5))->toThrow(InvalidArgumentException::class);
 });
 
-it('creates one logged full-out movement when a cylinder order is delivered (no empty collection)', function () {
+it('logs full-out and empty-in for an "empty received" cylinder delivery', function () {
     app(PriceService::class)->setPrice(1000, $this->admin);
     $item = Item::factory()->cylinder()->create();
     $this->stock->stockIn($item, StockVariant::Full, 10);
@@ -92,20 +92,19 @@ it('creates one logged full-out movement when a cylinder order is delivered (no 
         'user_id' => Customer::factory()->create()->id,
         'item_id' => $item->id,
         'qty' => 3,
+        'exchange_type' => \App\Enums\OrderExchangeType::EmptyReceived,
         'order_date' => now()->toDateString(),
     ]);
 
     $order->update(['status' => OrderStatus::Delivered]);
 
     expect(balance($item, 'full'))->toBe(7);
-    expect(balance($item, 'empty'))->toBe(0);
+    expect(balance($item, 'empty'))->toBe(3);
 
     $orderMovements = StockMovement::where('reference_type', 'order')
         ->where('reference_id', $order->id)->get();
 
-    expect($orderMovements)->toHaveCount(1);
-    expect($orderMovements->first()->type)->toBe(StockMovementType::OrderOut);
-    expect($orderMovements->first()->qty)->toBe(-3);
+    expect($orderMovements->pluck('qty')->sort()->values()->all())->toBe([-3, 3]);
 });
 
 it('does not move stock twice when a delivered order is saved again', function () {
@@ -117,13 +116,15 @@ it('does not move stock twice when a delivered order is saved again', function (
         'user_id' => Customer::factory()->create()->id,
         'item_id' => $item->id,
         'qty' => 2,
+        'exchange_type' => \App\Enums\OrderExchangeType::EmptyReceived,
         'order_date' => now()->toDateString(),
     ]);
     $order->update(['status' => OrderStatus::Delivered]);
     $order->update(['qty' => 2]); // touch again, status unchanged
 
-    expect(StockMovement::where('reference_id', $order->id)->count())->toBe(1);
+    expect(StockMovement::where('reference_id', $order->id)->count())->toBe(2);
     expect(balance($item, 'full'))->toBe(8);
+    expect(balance($item, 'empty'))->toBe(2);
 });
 
 it('aborts delivery when full stock is insufficient', function () {

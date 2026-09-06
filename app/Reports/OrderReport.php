@@ -12,13 +12,13 @@ class OrderReport implements Report
 
     public function headings(): array
     {
-        return ['ID', 'Order date', 'Customer', 'Qty', 'Unit price', 'Amount', 'Status', 'Booked by'];
+        return ['ID', 'Order date', 'Customer', 'Item', 'Qty', 'Exchange', 'Unit price', 'Amount', 'Status', 'Booked by'];
     }
 
     public function rows(): Collection
     {
         return $this->applyDateRange(Order::query(), 'order_date')
-            ->with(['customer', 'cylinderPrice', 'creator'])
+            ->with(['customer', 'item', 'cylinderPrice', 'creator'])
             ->orderBy('order_date')
             ->orderBy('id')
             ->get()
@@ -26,7 +26,9 @@ class OrderReport implements Report
                 'ID' => $o->id,
                 'Order date' => $o->order_date->toDateString(),
                 'Customer' => $o->customer?->name,
+                'Item' => $o->item?->name,
                 'Qty' => $o->qty,
+                'Exchange' => $o->exchange_type?->value,
                 'Unit price' => $o->cylinderPrice?->price,
                 'Amount' => $o->amount,
                 'Status' => $o->status->value,

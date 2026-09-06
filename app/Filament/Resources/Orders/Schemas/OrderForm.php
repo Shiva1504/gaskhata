@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\Orders\Schemas;
 
+use App\Enums\OrderExchangeType;
 use App\Enums\OrderStatus;
 use App\Models\CylinderPrice;
 use App\Models\Item;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
@@ -39,6 +41,17 @@ class OrderForm
                     ->minValue(1)
                     ->required()
                     ->live(onBlur: true),
+
+                Radio::make('exchange_type')
+                    ->label('Cylinder exchange')
+                    ->options(OrderExchangeType::options())
+                    ->descriptions([
+                        'empty_received' => 'Customer handed over empty cylinders — empty stock goes up by the order qty on delivery.',
+                        'new_connection' => 'New customer, no empties — a deposit is recorded for them automatically on delivery.',
+                    ])
+                    ->required(fn (callable $get) => (bool) optional(Item::find($get('item_id')))->tracks_full_empty)
+                    ->visible(fn (callable $get) => (bool) optional(Item::find($get('item_id')))->tracks_full_empty)
+                    ->disabledOn('edit'),
 
                 Placeholder::make('unit_price')
                     ->label('Unit price')
