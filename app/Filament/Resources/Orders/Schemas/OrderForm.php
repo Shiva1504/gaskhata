@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Orders\Schemas;
 
 use App\Enums\OrderExchangeType;
 use App\Enums\OrderStatus;
+use App\Filament\Resources\Customers\Schemas\CustomerForm;
 use App\Models\CylinderPrice;
 use App\Models\Item;
 use Filament\Forms\Components\DatePicker;
@@ -22,9 +23,12 @@ class OrderForm
                 Select::make('user_id')
                     ->label('Customer')
                     ->relationship('customer', 'name')
-                    ->searchable()
+                    ->getOptionLabelFromRecordUsing(fn ($record) => CustomerForm::optionLabel($record))
+                    ->searchable(['name', 'phone'])
                     ->preload()
-                    ->required(),
+                    ->required()
+                    ->createOptionForm(CustomerForm::fields())
+                    ->createOptionModalHeading('New customer'),
 
                 Select::make('item_id')
                     ->label('Item')

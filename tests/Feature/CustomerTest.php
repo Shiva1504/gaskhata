@@ -50,6 +50,35 @@ it('stamps created_by automatically on direct model create', function () {
     expect($c->created_by)->toBe($this->admin->id);
 });
 
+it('rejects a phone that is not exactly 10 digits', function () {
+    Livewire::actingAs($this->admin);
+
+    Livewire::test(CreateCustomer::class)
+        ->fillForm(['name' => 'Short Phone', 'phone' => '98123', 'address' => 'x'])
+        ->call('create')
+        ->assertHasFormErrors(['phone']);
+
+    Livewire::test(CreateCustomer::class)
+        ->fillForm(['name' => 'Long Phone', 'phone' => '981234567890', 'address' => 'x'])
+        ->call('create')
+        ->assertHasFormErrors(['phone']);
+
+    Livewire::test(CreateCustomer::class)
+        ->fillForm(['name' => 'Good Phone', 'phone' => '9812345678', 'address' => 'x'])
+        ->call('create')
+        ->assertHasNoFormErrors();
+});
+
+it('rejects a duplicate phone', function () {
+    Customer::factory()->create(['phone' => '9800000009']);
+
+    Livewire::actingAs($this->admin);
+    Livewire::test(CreateCustomer::class)
+        ->fillForm(['name' => 'Dupe', 'phone' => '9800000009', 'address' => 'x'])
+        ->call('create')
+        ->assertHasFormErrors(['phone']);
+});
+
 it('searches customers by name and phone', function () {
     Customer::factory()->create(['name' => 'Ram Bahadur', 'phone' => '9811111111']);
     Customer::factory()->create(['name' => 'Hari Prasad', 'phone' => '9822222222']);

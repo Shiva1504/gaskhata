@@ -227,6 +227,32 @@ it('blocks changing the item on an existing order', function () {
     expect(fn () => $order->update(['item_id' => $other->id]))->toThrow(DomainException::class);
 });
 
+it('creates a new customer inline from the order form', function () {
+    app(PriceService::class)->setPrice(900, $this->admin);
+
+    Livewire::actingAs($this->admin);
+    $component = Livewire::test(CreateOrder::class)
+        ->fillForm([
+            'item_id' => $this->cylinder->id,
+            'qty' => 2,
+            'exchange_type' => 'empty_received',
+            'order_date' => now()->toDateString(),
+            'status' => 'pending',
+        ])
+        ->callFormComponentAction('user_id', 'createOption', [
+            'name' => 'Inline Cust',
+            'phone' => '9812345678',
+            'address' => 'Ward 1',
+        ]);
+
+    $customer = Customer::where('name', 'Inline Cust')->sole();
+    expect($customer->created_by)->toBe($this->admin->id);
+
+    $component->call('create')->assertHasNoFormErrors();
+
+    expect(Order::firstOrFail()->user_id)->toBe($customer->id);
+});
+
 it('requires manage_orders to access the resource', function () {
     $emp = User::factory()->create()->assignRole('Employee');
     $this->actingAs($emp);

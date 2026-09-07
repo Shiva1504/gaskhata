@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Deposits\Tables;
 
 use App\Enums\DepositType;
+use App\Filament\Resources\Customers\Schemas\CustomerForm;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -18,6 +19,7 @@ class DepositsTable
             ->columns([
                 TextColumn::make('id')->label('#')->sortable(),
                 TextColumn::make('customer.name')->searchable()->sortable(),
+                TextColumn::make('customer.phone')->label('Phone')->searchable()->toggleable(),
                 TextColumn::make('type')->badge()
                     ->color(fn (DepositType $state) => $state === DepositType::Deposit ? 'success' : 'warning'),
                 TextColumn::make('no_of_cylinders')->label('Cylinders'),
@@ -31,7 +33,9 @@ class DepositsTable
             ->filters([
                 SelectFilter::make('type')->options(DepositType::options()),
                 SelectFilter::make('user_id')->label('Customer')
-                    ->relationship('customer', 'name')->searchable(),
+                    ->relationship('customer', 'name')
+                    ->getOptionLabelFromRecordUsing(fn ($record) => CustomerForm::optionLabel($record))
+                    ->searchable(['name', 'phone']),
             ])
             ->recordActions([
                 EditAction::make(),

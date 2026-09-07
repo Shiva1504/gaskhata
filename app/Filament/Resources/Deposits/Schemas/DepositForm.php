@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Deposits\Schemas;
 
 use App\Enums\DepositType;
+use App\Filament\Resources\Customers\Schemas\CustomerForm;
 use App\Models\DepositRate;
 use App\Models\Item;
 use Filament\Forms\Components\Placeholder;
@@ -19,9 +20,12 @@ class DepositForm
                 Select::make('user_id')
                     ->label('Customer')
                     ->relationship('customer', 'name')
-                    ->searchable()
+                    ->getOptionLabelFromRecordUsing(fn ($record) => CustomerForm::optionLabel($record))
+                    ->searchable(['name', 'phone'])
                     ->preload()
-                    ->required(),
+                    ->required()
+                    ->createOptionForm(CustomerForm::fields())
+                    ->createOptionModalHeading('New customer'),
 
                 Select::make('type')
                     ->options(DepositType::options())

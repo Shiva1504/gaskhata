@@ -13,7 +13,7 @@ class CustomerFactory extends Factory
     {
         return [
             'name' => fake()->name(),
-            'phone' => fake()->numerify('98########'),
+            'phone' => fake()->unique()->numerify('98########'),
             'address' => fake()->address(),
         ];
     }

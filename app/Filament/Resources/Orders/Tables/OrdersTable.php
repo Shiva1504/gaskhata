@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Orders\Tables;
 
 use App\Enums\OrderStatus;
+use App\Filament\Resources\Customers\Schemas\CustomerForm;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -20,6 +21,7 @@ class OrdersTable
             ->columns([
                 TextColumn::make('id')->label('#')->sortable(),
                 TextColumn::make('customer.name')->searchable()->sortable(),
+                TextColumn::make('customer.phone')->label('Phone')->searchable()->toggleable(),
                 TextColumn::make('item.name')->label('Item')->sortable(),
                 TextColumn::make('qty')->label('Qty'),
                 TextColumn::make('exchange_type')->label('Exchange')->badge()->placeholder('—'),
@@ -38,7 +40,9 @@ class OrdersTable
             ->filters([
                 SelectFilter::make('status')->options(OrderStatus::options()),
                 SelectFilter::make('user_id')->label('Customer')
-                    ->relationship('customer', 'name')->searchable(),
+                    ->relationship('customer', 'name')
+                    ->getOptionLabelFromRecordUsing(fn ($record) => CustomerForm::optionLabel($record))
+                    ->searchable(['name', 'phone']),
                 Filter::make('order_date')
                     ->schema([
                         \Filament\Forms\Components\DatePicker::make('from'),
