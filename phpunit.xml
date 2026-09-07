@@ -32,5 +32,12 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="BUSINESS_NAME" value="Test Gas Co"/>
+        <env name="BUSINESS_BRAND" value="TestGas Pure"/>
+        <env name="BUSINESS_BRANCH_HEAD" value="Test Branch Head"/>
+        <env name="BUSINESS_PHONES" value="90000 00001, 90000 00002"/>
+        <env name="BUSINESS_OFFICE_PHONE" value="90000 00009"/>
+        <env name="BUSINESS_EMAILS" value="test@example.com"/>
+        <env name="BUSINESS_CITY" value="Testville"/>
     </php>
 </phpunit>
