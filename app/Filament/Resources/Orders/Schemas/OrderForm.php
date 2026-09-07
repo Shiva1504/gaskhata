@@ -92,7 +92,8 @@ class OrderForm
 
                 Select::make('status')
                     ->options(OrderStatus::options())
-                    ->default(OrderStatus::Pending->value)
+                    ->default(OrderStatus::Delivered->value)
+                    ->helperText('Delivered runs stock movement + auto-deposit immediately. Ensure stock (and deposit rate for new connections) is set.')
                     ->required()
                     ->disableOptionWhen(fn (string $value, ?\App\Models\Order $record) =>
                         $record?->status?->isTerminal() && $value !== $record->status->value),

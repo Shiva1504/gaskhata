@@ -213,6 +213,7 @@ it('moves available stock out on delivery of a non-cylinder order', function () 
 
 it('blocks any transition out of a terminal status', function () {
     app(PriceService::class)->setPrice(1000, $this->admin);
+    app(StockService::class)->stockIn($this->cylinder, StockVariant::Full, 10);
     $order = Order::factory()->forItem($this->cylinder)->create(['status' => OrderStatus::Delivered]);
 
     expect(fn () => $order->update(['status' => OrderStatus::Pending]))
@@ -225,6 +226,43 @@ it('blocks changing the item on an existing order', function () {
     $order = Order::factory()->forItem($this->cylinder)->create();
 
     expect(fn () => $order->update(['item_id' => $other->id]))->toThrow(DomainException::class);
+});
+
+it('runs stock + deposit fulfilment when an order is booked as delivered on create', function () {
+    app(PriceService::class)->setPrice(1000, $this->admin);
+    app(\App\Services\DepositRateService::class)->setRate(1500, $this->admin);
+    app(StockService::class)->stockIn($this->cylinder, StockVariant::Full, 10);
+    $customer = Customer::factory()->create();
+
+    $order = Order::create([
+        'user_id' => $customer->id,
+        'item_id' => $this->cylinder->id,
+        'qty' => 2,
+        'exchange_type' => \App\Enums\OrderExchangeType::NewConnection,
+        'status' => OrderStatus::Delivered,
+        'order_date' => now()->toDateString(),
+    ]);
+
+    expect((int) $this->cylinder->stocks()->where('status_variant', 'full')->value('qty_available'))->toBe(8);
+    expect(\App\Models\Deposit::where('user_id', $customer->id)->count())->toBe(1);
+    expect(\App\Models\StockMovement::where('reference_id', $order->id)->count())->toBe(1);
+});
+
+it('rolls back the order when create-as-delivered fulfilment fails', function () {
+    app(PriceService::class)->setPrice(1000, $this->admin);
+    app(StockService::class)->stockIn($this->cylinder, StockVariant::Full, 1);
+
+    expect(fn () => Order::create([
+        'user_id' => Customer::factory()->create()->id,
+        'item_id' => $this->cylinder->id,
+        'qty' => 5,
+        'exchange_type' => \App\Enums\OrderExchangeType::EmptyReceived,
+        'status' => OrderStatus::Delivered,
+        'order_date' => now()->toDateString(),
+    ]))->toThrow(DomainException::class);
+
+    expect(Order::count())->toBe(0);
+    expect((int) $this->cylinder->stocks()->where('status_variant', 'full')->value('qty_available'))->toBe(1);
 });
 
 it('creates a new customer inline from the order form', function () {

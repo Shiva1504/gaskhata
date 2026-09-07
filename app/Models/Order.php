@@ -77,6 +77,21 @@ class Order extends Model
             }
         });
 
+        static::created(function (Order $order) {
+            if ($order->status !== OrderStatus::Delivered) {
+                return;
+            }
+
+            // Order booked as Delivered straight away — run the same fulfilment
+            // the pending -> delivered transition does. Roll the order back if it fails.
+            try {
+                $order->fulfilDelivery();
+            } catch (\Throwable $e) {
+                $order->deleteQuietly();
+                throw $e;
+            }
+        });
+
         static::updating(function (Order $order) {
             if ($order->isDirty('cylinder_price_id')) {
                 throw new DomainException('The cylinder price snapshot on an order cannot be changed.');
