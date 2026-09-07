@@ -10,6 +10,7 @@ use App\Filament\Resources\Customers\Tables\CustomersTable;
 use App\Filament\Concerns\GatedByPermission;
 use App\Models\Customer;
 use BackedEnum;
+use App\Filament\Concerns\ShowsTrashedRecords;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -17,6 +18,7 @@ use Filament\Tables\Table;
 
 class CustomerResource extends Resource
 {
+    use ShowsTrashedRecords;
     use GatedByPermission;
 
     protected static string $permission = 'manage_customers';

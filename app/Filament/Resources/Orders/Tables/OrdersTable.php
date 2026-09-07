@@ -3,9 +3,9 @@
 namespace App\Filament\Resources\Orders\Tables;
 
 use App\Enums\OrderStatus;
+use App\Filament\Concerns\AdminOnlyDeletes;
 use App\Filament\Resources\Customers\Schemas\CustomerForm;
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -15,6 +15,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class OrdersTable
 {
+    use AdminOnlyDeletes;
+
     public static function configure(Table $table): Table
     {
         return $table
@@ -51,14 +53,14 @@ class OrdersTable
                     ->query(fn (Builder $q, array $data) => $q
                         ->when($data['from'], fn ($q, $d) => $q->whereDate('order_date', '>=', $d))
                         ->when($data['until'], fn ($q, $d) => $q->whereDate('order_date', '<=', $d))),
+                static::trashedFilter(),
             ])
             ->recordActions([
                 EditAction::make(),
+                ...static::adminRowActions(),
             ])
             ->toolbarActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
+                BulkActionGroup::make(static::adminBulkActions()),
             ]);
     }
 }

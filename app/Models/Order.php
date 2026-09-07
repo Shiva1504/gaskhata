@@ -13,12 +13,13 @@ use DomainException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use RuntimeException;
 
 class Order extends Model
 {
     /** @use HasFactory<\Database\Factories\OrderFactory> */
-    use HasFactory, TracksCreator;
+    use HasFactory, SoftDeletes, TracksCreator;
 
     protected $fillable = [
         'user_id', 'item_id', 'qty', 'exchange_type', 'amount', 'cylinder_price_id',
@@ -87,7 +88,7 @@ class Order extends Model
             try {
                 $order->fulfilDelivery();
             } catch (\Throwable $e) {
-                $order->deleteQuietly();
+                $order->forceDeleteQuietly();
                 throw $e;
             }
         });

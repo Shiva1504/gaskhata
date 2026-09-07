@@ -9,12 +9,13 @@ use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[ObservedBy(ItemObserver::class)]
 class Item extends Model
 {
     /** @use HasFactory<\Database\Factories\ItemFactory> */
-    use HasFactory, TracksCreator;
+    use HasFactory, SoftDeletes, TracksCreator;
 
     protected $fillable = [
         'name', 'category', 'unit', 'price', 'tracks_full_empty', 'status', 'low_stock_threshold', 'created_by',

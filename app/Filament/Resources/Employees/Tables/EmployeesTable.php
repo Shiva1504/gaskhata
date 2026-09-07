@@ -2,8 +2,8 @@
 
 namespace App\Filament\Resources\Employees\Tables;
 
+use App\Filament\Concerns\AdminOnlyDeletes;
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -11,6 +11,8 @@ use Filament\Tables\Table;
 
 class EmployeesTable
 {
+    use AdminOnlyDeletes;
+
     public static function configure(Table $table): Table
     {
         return $table
@@ -29,14 +31,14 @@ class EmployeesTable
                     'inactive' => 'Inactive',
                 ]),
                 SelectFilter::make('roles')->relationship('roles', 'name')->label('Role'),
+                static::trashedFilter(),
             ])
             ->recordActions([
                 EditAction::make(),
+                ...static::adminRowActions(),
             ])
             ->toolbarActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
+                BulkActionGroup::make(static::adminBulkActions()),
             ]);
     }
 }

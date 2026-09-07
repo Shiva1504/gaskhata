@@ -2,12 +2,14 @@
 
 namespace App\Filament\Resources\Employees\Pages;
 
+use App\Filament\Concerns\AdminOnlyDeletes;
 use App\Filament\Resources\Employees\EmployeeResource;
-use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditEmployee extends EditRecord
 {
+    use AdminOnlyDeletes;
+
     protected static string $resource = EmployeeResource::class;
 
     protected string $role = 'Employee';
@@ -17,9 +19,7 @@ class EditEmployee extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        return [
-            DeleteAction::make(),
-        ];
+        return static::adminRecordActions();
     }
 
     protected function mutateFormDataBeforeFill(array $data): array

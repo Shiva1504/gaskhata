@@ -12,12 +12,13 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use RuntimeException;
 
 class Deposit extends Model
 {
     /** @use HasFactory<\Database\Factories\DepositFactory> */
-    use HasFactory, TracksCreator;
+    use HasFactory, SoftDeletes, TracksCreator;
 
     protected $fillable = [
         'user_id', 'item_id', 'no_of_cylinders', 'amount', 'deposit_rate_id', 'type', 'created_by',

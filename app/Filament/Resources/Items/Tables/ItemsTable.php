@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\Items\Tables;
 
 use App\Enums\ItemCategory;
+use App\Filament\Concerns\AdminOnlyDeletes;
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -13,6 +13,8 @@ use Filament\Tables\Table;
 
 class ItemsTable
 {
+    use AdminOnlyDeletes;
+
     public static function configure(Table $table): Table
     {
         return $table
@@ -30,14 +32,14 @@ class ItemsTable
             ->filters([
                 SelectFilter::make('category')->options(ItemCategory::options()),
                 SelectFilter::make('status')->options(['active' => 'Active', 'inactive' => 'Inactive']),
+                static::trashedFilter(),
             ])
             ->recordActions([
                 EditAction::make(),
+                ...static::adminRowActions(),
             ])
             ->toolbarActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
+                BulkActionGroup::make(static::adminBulkActions()),
             ]);
     }
 }

@@ -79,6 +79,51 @@ it('rejects a duplicate phone', function () {
         ->assertHasFormErrors(['phone']);
 });
 
+it('lets only an admin delete a customer, and the delete is soft', function () {
+    $c = Customer::factory()->create();
+
+    $emp = User::factory()->create()->assignRole('Employee');
+    $emp->givePermissionTo('manage_customers');
+    Livewire::actingAs($emp);
+    Livewire::test(ListCustomers::class)->assertTableBulkActionHidden('delete');
+
+    Livewire::actingAs($this->admin);
+    Livewire::test(ListCustomers::class)->callTableBulkAction('delete', [$c]);
+
+    expect(Customer::count())->toBe(0);
+    expect(Customer::withTrashed()->find($c->id)->trashed())->toBeTrue();
+});
+
+it('shows Delete on an active row and Restore/Force delete only on a trashed row', function () {
+    $active = Customer::factory()->create();
+    $trashed = Customer::factory()->create();
+    $trashed->delete();
+
+    Livewire::actingAs($this->admin);
+    $c = Livewire::test(ListCustomers::class);
+
+    $c->assertTableActionVisible('delete', $active)
+        ->assertTableActionHidden('restore', $active)
+        ->assertTableActionHidden('forceDelete', $active);
+
+    $c->assertTableActionHidden('delete', $trashed)
+        ->assertTableActionVisible('restore', $trashed)
+        ->assertTableActionVisible('forceDelete', $trashed);
+});
+
+it('hides every delete/restore action from a non-admin', function () {
+    $emp = User::factory()->create()->assignRole('Employee');
+    $emp->givePermissionTo('manage_customers');
+    $row = Customer::factory()->create();
+
+    Livewire::actingAs($emp);
+    Livewire::test(ListCustomers::class)
+        ->assertTableActionHidden('delete', $row)
+        ->assertTableActionHidden('restore', $row)
+        ->assertTableActionHidden('forceDelete', $row)
+        ->assertTableBulkActionHidden('delete');
+});
+
 it('searches customers by name and phone', function () {
     Customer::factory()->create(['name' => 'Ram Bahadur', 'phone' => '9811111111']);
     Customer::factory()->create(['name' => 'Hari Prasad', 'phone' => '9822222222']);

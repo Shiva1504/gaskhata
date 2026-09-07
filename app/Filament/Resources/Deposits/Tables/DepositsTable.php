@@ -3,9 +3,9 @@
 namespace App\Filament\Resources\Deposits\Tables;
 
 use App\Enums\DepositType;
+use App\Filament\Concerns\AdminOnlyDeletes;
 use App\Filament\Resources\Customers\Schemas\CustomerForm;
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -13,6 +13,8 @@ use Filament\Tables\Table;
 
 class DepositsTable
 {
+    use AdminOnlyDeletes;
+
     public static function configure(Table $table): Table
     {
         return $table
@@ -36,14 +38,14 @@ class DepositsTable
                     ->relationship('customer', 'name')
                     ->getOptionLabelFromRecordUsing(fn ($record) => CustomerForm::optionLabel($record))
                     ->searchable(['name', 'phone']),
+                static::trashedFilter(),
             ])
             ->recordActions([
                 EditAction::make(),
+                ...static::adminRowActions(),
             ])
             ->toolbarActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
+                BulkActionGroup::make(static::adminBulkActions()),
             ]);
     }
 }

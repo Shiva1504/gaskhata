@@ -10,6 +10,7 @@ use App\Filament\Resources\Items\Tables\ItemsTable;
 use App\Filament\Concerns\GatedByPermission;
 use App\Models\Item;
 use BackedEnum;
+use App\Filament\Concerns\ShowsTrashedRecords;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -17,6 +18,7 @@ use Filament\Tables\Table;
 
 class ItemResource extends Resource
 {
+    use ShowsTrashedRecords;
     use GatedByPermission;
 
     protected static string $permission = 'manage_items';
